@@ -1,0 +1,108 @@
+# 美國景氣儀表板：開發說明（給 Claude 與協作者）
+
+- 網址：https://janine1217.github.io/us-business-cycle-tracker/
+- 介面與文件一律繁體中文（台灣用語）；日期 YYYY-MM-DD；所有數字附資料來源
+- 僅供參考，非投資建議
+
+## 1. 架構與資料流
+
+```
+GitHub Actions（每天 UTC 00:00＝台灣 08:00、push 到 main、手動）
+  python run.py fetch      → data/series/*.csv、data/status.json
+  python run.py realtime --if-due（每月 1 日，ALFRED）→ data/realtime_backtest.json、docs/即時回測.md
+  python run.py build      → site/（複製 web/* ＋產生 site/data.js）、docs/回測報告.md、docs/股市風險回測.md
+  python run.py notify     → 有轉折變化才寄信（SMTP，Secrets）
+  git commit data docs（"資料更新 YYYY-MM-DD"）→ 部署 site/ 到 GitHub Pages
+  任一步驟失敗且連續達門檻 → python -m tracker.mailer crash
+```
+
+| 位置 | 內容 |
+|---|---|
+| `run.py` | 命令列入口（verify／fetch／build／notify／preview-email／test-email／realtime） |
+| `config.yaml` | 所有序列、指標、參數、門檻、階段規則；改參數不改程式 |
+| `tracker/sources.py` | 資料源：FRED API、席勒 Excel、Yahoo Finance chart API |
+| `tracker/fetch.py` | 逐序列抓取；單一失敗保留舊資料、記錄錯誤，不中斷其他序列 |
+| `tracker/store.py` | 每序列一個 CSV（date,value）＋ status.json（最近 60 次執行紀錄） |
+| `tracker/transform.py`、`trend.py` | 資料轉換（年增率、移動平均…）、通用趨勢判斷 T1–T7 |
+| `tracker/criteria.py` | 各階段判斷依據（復甦 R、成長 G、榮景 E、觸頂 P、衰退 A…）與特殊型態 |
+| `tracker/stage.py` | 階段狀態機（ratio_level、memory_months、min_stage_months）、轉折訊號、訊號紀錄 |
+| `tracker/backtest.py`、`realtime.py` | 1985 年起回測（對照 NBER USREC）、ALFRED 即時資料回測 |
+| `tracker/market_risk.py` | 股市多轉空風險分數（和景氣階段分開，不影響階段判定） |
+| `tracker/charts.py` | 每個指標的趨勢圖檢視（`V` 月／季、`DV` 日／週近 N 年） |
+| `tracker/build.py` | 組合 payload → `site/data.js`（`window.DASHBOARD = {...}`），index.html 加 `?v=` 版本號 |
+| `tracker/todo.py` | 解析 `docs/待調整事項.md` 給「待調整」分頁 |
+| `tracker/notify.py`、`mailer.py` | 提醒信內容、SMTP 寄送、系統異常通知 |
+| `web/index.html`、`app.js`、`style.css` | 靜態前端；Plotly（jsDelivr `plotly.js-dist-min@2.35.2`）畫圖 |
+| `docs/` | 查證報告、回測報告（自動產生）、待調整事項（手動） |
+
+前端：`app.js` 一個 IIFE，讀 `window.DASHBOARD`；分頁是 `nav.tabs` 的 `button[data-tab]` 對應 `section.panel#id`，`showTab()` 切換並記在 localStorage。目前分頁：總覽、指標總表、趨勢圖、回測、待調整。
+
+## 2. 資料來源與更新頻率
+
+| 來源 | 內容 | 頻率 | 金鑰 | 備註 |
+|---|---|---|---|---|
+| FRED API（聖路易聯準銀行） | 56 個序列（含 NBER 衰退 USREC） | 日 15、週 6、月 22、季 16（含席勒、Yahoo） | `FRED_API_KEY` | 限流每分鐘 120 次，程式每次間隔 0.6 秒 |
+| ALFRED（FRED 歷史版本） | 29 個會修正的序列＋NFCI、NFCIRISK 月底快照 | 每月 1 日 | 同上 | 約 10 分鐘，快取在 `cache/alfred`（不進 git） |
+| Robert Shiller（shillerdata.com） | S&P 500 月資料、CAPE | 月 | 無 | 備援 Yale 舊檔（2023-09 後未更新） |
+| Yahoo Finance chart API | 費半指數 ^SOX | 日 | 無 | **非官方介面**，可能隨時失效 |
+
+FRED 日資料通常落後 1–2 個交易日；週資料本身每週公布一次。
+
+## 3. 程式慣例
+
+- Python 3.12，只用純 Python 套件（requirements.txt；Windows 應用程式控制原則下也要能跑）
+- 模組 docstring、註解、使用者看得到的字串都用繁體中文；函式／變數英文 snake_case；私有函式 `_` 開頭
+- 數列格式一律 `list[tuple[str, float]]`（日期字串 YYYY-MM-DD, 數值）
+- 判斷只能用「當期以前」的資料（回測不可偷看未來）
+- 可調參數放 `config.yaml`，附中文註解說明單位與用途
+- 資料缺漏：不計入分母、顯示「—」或最後成功更新時間；單一來源失敗不可讓整頁或整個排程壞掉
+- 前端：顏色只用 `style.css` 的 `:root` 變數（含深色模式兩段）；手機寬度可用；localStorage 一律 try/catch
+- 新資料源要加進總覽「資料狀態」區塊與頁尾來源；非官方介面要註明
+- 投資相關解讀沿用「僅供參考，非投資建議。」（`.disclaimer-inline` 或 `small muted`）
+- 本機測試後還原自動產生的檔案：`git checkout -- docs/回測報告.md docs/股市風險回測.md data/status.json`
+- 只有雲端執行（`GITHUB_ACTIONS`）才寫 `data/signal_state.json`、`signal_log.csv`
+
+## 4. 技術限制與原則
+
+1. 不能破壞現有五個分頁的計算、回測與每日更新流程
+2. API 金鑰不能出現在前端或 repo：需要金鑰的資料由 GitHub Actions 抓取、存成 JSON 給前端讀，金鑰放 GitHub Secrets；`.env` 不上傳、不印出內容
+3. 資料缺漏要優雅處理：該區塊顯示「資料缺漏」或最後更新時間，不能讓整頁壞掉
+4. 資料來源要標示：新來源加入「資料狀態」區塊，非官方介面註明
+5. 消息面版權：只存標題、來源、日期、連結＋自行撰寫的摘要，不存、不顯示新聞全文
+6. 技術面與消息面解讀屬分析參考，沿用「非投資建議」標示
+7. repo 是公開的：不得寫入個人 Email、持股或任何隱私資料
+
+## 5. 長期路線圖
+
+| 分頁 | 狀態 | 規格 |
+|---|---|---|
+| 大盤 K 線技術面分析（S&P 500、NASDAQ、SOX） | 進行中（規劃階段，尚未實作） | `docs/specs/market-technical.md`（尚未建立） |
+| 消息面統整 | 進行中（規劃階段，尚未實作） | `docs/specs/news-summary.md`（尚未建立） |
+| 產業分析（例如 AI 產業供應鏈） | 之後再做：不實作、不建立佔位分頁 | 使用者之後另外提供 |
+
+規格檔是使用者的初步想法：資料源不可行、邏輯矛盾或有更好做法時，提出來討論，不可自行改掉或略過。
+
+## 6. 「待調整」分頁：已擱置，暫不處理
+
+`docs/待調整事項.md` 的內容與其中問題**全部凍結**：不修改該檔、不嘗試修正。新功能若碰到相關邏輯，回報時提醒使用者，不順手修改。
+
+擱置清單（截至 2026-11-29，15 項待處理；A1–A5、A7 已解決）：
+- A6 只有 4 次衰退可驗證，參數容易貼合歷史
+- A8 A4 失業金條件在即時資料下不穩（2023 年誤判 2 次）
+- A9 即時資料下 2008、2020 年進入衰退偏晚
+- B1 耐久財訂單「二度衝高」參數沒調
+- B2 初領失業救濟金 U 型底部（2006 雙底、2022 誤判）
+- B3 P9 幾乎不成立
+- C1 ISM 製造業 PMI 不在 FRED（用費城聯準銀行調查代理）
+- C2 經濟諮商局消費者信心指數需付費
+- C3 財經 M 平方（MacroMicro）可行性未確認
+- D1 巴菲特指標 133%、70–80% 門檻不一定適用
+- E1 股市風險分數提前量不足
+- E2 1987 年股災沒抓到
+- E3 空頭低點之後仍亮警示
+- E4 等級與命中率不完全單調
+- E5 權重都是 1，沒有最佳化
+
+## 7. 版本紀錄
+
+- 2026-11-29：建立本檔（架構、資料源、慣例、路線圖、擱置清單）
