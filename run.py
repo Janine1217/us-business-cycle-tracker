@@ -6,6 +6,8 @@
   python run.py notify   有轉折變化時寄提醒信（每日排程使用；加 --dry-run 只產生預覽、不寄出）
   python run.py preview-email  產生一封示範信的預覽檔（不寄出）
   python run.py test-email     寄一封測試提醒信（以目前所有訊號示範）
+  python run.py market         抓大盤 K 線（台股證交所／櫃買、美股 Yahoo），更新 data/market/*.csv；
+                               加 --backfill 不限查詢次數、回補全部歷史（本機執行一次）；可指定代號，例：python run.py market TAIEX
   python run.py realtime       即時資料回測（ALFRED 當時數值），輸出 docs/即時回測.md；加 --if-due 只在每月 run_day 執行
 """
 from __future__ import annotations
@@ -72,6 +74,22 @@ def cmd_notify(dry_run: bool = False, test: bool = False) -> None:
         print(line)
 
 
+def cmd_market() -> None:
+    from tracker.market import run_market
+    keys = [a for a in sys.argv[2:] if not a.startswith("--")]
+    res = run_market(keys or None, backfill="--backfill" in sys.argv)
+    for k, r in res.items():
+        if "error" in r:
+            print(f"  ✗ {k}: {r['error']}")
+        else:
+            print(f"  ✓ {k}: {r['count']} 筆（{r['first_date']} → {r['last_date']}，收盤 {r['last_close']:,.2f}），"
+                  f"新增 {r['added']} 筆，查詢 {r['requests']} 次" + (f"；{r['note']}" if r["note"] else ""))
+    failed = [k for k, r in res.items() if "error" in r]
+    print(f"大盤 K 線：{len(res)} 個標的，失敗 {len(failed)} 個")
+    if res and len(failed) == len(res):
+        sys.exit(1)
+
+
 def cmd_realtime() -> None:
     from tracker.realtime import run_realtime
     from tracker.settings import now_local
@@ -87,7 +105,7 @@ def cmd_realtime() -> None:
 
 
 if __name__ == "__main__":
-    commands = {"realtime": cmd_realtime,"verify": cmd_verify, "fetch": cmd_fetch, "build": cmd_build, "notify": lambda: cmd_notify(dry_run="--dry-run" in sys.argv),
+    commands = {"market": cmd_market, "realtime": cmd_realtime,"verify": cmd_verify, "fetch": cmd_fetch, "build": cmd_build, "notify": lambda: cmd_notify(dry_run="--dry-run" in sys.argv),
                 "preview-email": lambda: cmd_notify(dry_run=True, test=True),
                 "test-email": lambda: cmd_notify(test=True)}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:

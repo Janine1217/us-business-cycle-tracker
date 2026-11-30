@@ -53,6 +53,10 @@ jobs:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: python run.py fetch
 
+      - name: 抓取大盤 K 線（技術面）
+        continue-on-error: true    # 證交所、櫃買中心、Yahoo 抓不到時保留舊資料，不影響景氣儀表板
+        run: python run.py market
+
       - name: 即時資料回測（每月 1 日）
         continue-on-error: true    # 失敗時沿用上個月的結果，不影響每日更新
         env:

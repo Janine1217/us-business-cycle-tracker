@@ -16,6 +16,7 @@
 ```
 GitHub Actions（每天 UTC 00:00＝台灣 08:00、push 到 main、手動）
   python run.py fetch      → data/series/*.csv、data/status.json
+  python run.py market     → data/market/*.csv（大盤 K 線；失敗不影響後續步驟）、data/status.json 的 market
   python run.py realtime --if-due（每月 1 日，ALFRED）→ data/realtime_backtest.json、docs/即時回測.md
   python run.py build      → site/（複製 web/* ＋產生 site/data.js）、docs/回測報告.md、docs/股市風險回測.md
   python run.py notify     → 有轉折變化才寄信（SMTP，Secrets）
@@ -37,6 +38,8 @@ GitHub Actions（每天 UTC 00:00＝台灣 08:00、push 到 main、手動）
 | `tracker/market_risk.py` | 股市多轉空風險分數（和景氣階段分開，不影響階段判定） |
 | `tracker/charts.py` | 每個指標的趨勢圖檢視（`V` 月／季、`DV` 日／週近 N 年） |
 | `tracker/build.py` | 組合 payload → `site/data.js`（`window.DASHBOARD = {...}`），index.html 加 `?v=` 版本號 |
+| `tracker/market.py` | 大盤 K 線抓取與儲存（證交所、櫃買中心、Yahoo）；台股缺月補月、每日重抓最後一個月與當月；0050 依 config 的 splits 還原分割 |
+| `data/market/*.csv` | 大盤日 K：date,open,high,low,close,volume（台股指數量＝成交金額億元、0050＝張、美股＝股） |
 | `tracker/todo.py` | 解析 `docs/待調整事項.md` 給「待調整」分頁 |
 | `tracker/notify.py`、`mailer.py` | 提醒信內容、SMTP 寄送、系統異常通知 |
 | `web/index.html`、`app.js`、`style.css` | 靜態前端；Plotly（jsDelivr `plotly.js-dist-min@2.35.2`）畫圖 |
@@ -110,7 +113,7 @@ FRED 日資料通常落後 1–2 個交易日；週資料本身每週公布一�
 | 產業分析：完整產業結構（例如 AI 供應鏈的環節、台美代表公司、客戶／供應商關係），每家公司連到另一個獨立網站「個股研究」的個股技術面與財報頁 | 之後再做：不實作、不建立佔位分頁（個股研究網站尚未上線） | 使用者之後另外提供 |
 
 技術面實作步驟（每步完成更新本檔並 commit）：
-1. 資料層：美股 Yahoo、台股證交所／櫃買回補與每日增量，接上「資料狀態」（不改畫面）
+1. ✅ 資料層（2026-11-30）：美股 Yahoo、台股證交所／櫃買回補與每日增量，狀態記在 status.json 的 market（畫面在第 4 步接上「資料狀態」）
 2. 計算層：均線、缺口、量能、可追溯的規則引擎
 3. 美股回測 → `docs/技術面回測.md`，回報使用者確認
 4. 前端技術面分頁（台股、美股兩區）
@@ -143,5 +146,6 @@ FRED 日資料通常落後 1–2 個交易日；週資料本身每週公布一�
 ## 7. 版本紀錄
 
 - 2026-11-29：建立本檔（架構、資料源、慣例、路線圖、擱置清單）
+- 2026-11-30：技術面第 1 步資料層完成（tracker/market.py、data/market、每日排程加 market 步驟）
 - 2026-11-30：技術面待確認事項定案（`docs/技術面規格決策.md`）、美股加道瓊、實作步驟
 - 2026-11-29：加入分析範圍（景氣只做美國、大盤分台美）、台股候選資料源測試結果、追溯與回測原則、產業分析連結個股研究網站
