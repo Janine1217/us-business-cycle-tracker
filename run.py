@@ -9,6 +9,7 @@
   python run.py market         抓大盤 K 線（台股證交所／櫃買、美股 Yahoo），更新 data/market/*.csv；
                                加 --backfill 不限查詢次數、回補全部歷史（本機執行一次）；可指定代號，例：python run.py market TAIEX
   python run.py technical      用 data/market 的 K 線跑技術面規則，列出各標的最新狀態（不寫檔）
+  python run.py tech-backtest  技術面回測（通用規則套用到美股），輸出 docs/技術面回測.md、data/tech_backtest.json
   python run.py realtime       即時資料回測（ALFRED 當時數值），輸出 docs/即時回測.md；加 --if-due 只在每月 run_day 執行
 """
 from __future__ import annotations
@@ -107,6 +108,15 @@ def cmd_technical() -> None:
                 print(f"      規格：{x['text']}")
 
 
+def cmd_tech_backtest() -> None:
+    from tracker.tech_backtest import run_tech_backtest
+    R = run_tech_backtest()
+    for k, S in R["symbols"].items():
+        ok = [v["title"] for v in S["signals"].values() if v["passed"]]
+        print(f"{S['name']}：有效 {len(ok)}/{len(S['signals'])} 項")
+    print("結果寫入 docs/技術面回測.md、data/tech_backtest.json")
+
+
 def cmd_realtime() -> None:
     from tracker.realtime import run_realtime
     from tracker.settings import now_local
@@ -122,7 +132,7 @@ def cmd_realtime() -> None:
 
 
 if __name__ == "__main__":
-    commands = {"technical": cmd_technical, "market": cmd_market, "realtime": cmd_realtime,"verify": cmd_verify, "fetch": cmd_fetch, "build": cmd_build, "notify": lambda: cmd_notify(dry_run="--dry-run" in sys.argv),
+    commands = {"tech-backtest": cmd_tech_backtest, "technical": cmd_technical, "market": cmd_market, "realtime": cmd_realtime,"verify": cmd_verify, "fetch": cmd_fetch, "build": cmd_build, "notify": lambda: cmd_notify(dry_run="--dry-run" in sys.argv),
                 "preview-email": lambda: cmd_notify(dry_run=True, test=True),
                 "test-email": lambda: cmd_notify(test=True)}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:

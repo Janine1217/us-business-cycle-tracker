@@ -124,13 +124,21 @@ def _rule(rid, name, level, signal, action, text, values, since=None, note=""):
             "values": values, "since": since, "note": note}
 
 
-def rule1_states(bars, ind) -> list[tuple[str, str, str]]:
+def rule1_states(bars, ind, entry: str = "same_day") -> list[tuple[str, str, str]]:
     """規則 1 一條線：持倉狀態機逐日推進。回傳每天 (持倉, 動作, 說明)。
     持倉：FLAT 空手、LONG 滿倉、HALF 減碼後半倉。規格只有 FLAT／LONG；
     減碼後收盤站回 5MA 加回滿倉（docs/技術面規格決策.md 第 18 項）。"""
+    # entry：same_day＝規格（站上 10MA 當天帶量）；within5＝5 個交易日內曾帶量；none＝不看量（後兩者只用於回測比較）
     pos, out = "FLAT", []
     for i, b in enumerate(bars):
-        c, m5, m10, wv = b["close"], ind["ma5"][i], ind["ma10"][i], ind["with_volume"][i]
+        c, m5, m10 = b["close"], ind["ma5"][i], ind["ma10"][i]
+        if entry == "none":
+            wv = True
+        elif entry == "within5":
+            w5 = ind["with_volume"][max(0, i - 4):i + 1]
+            wv = True if any(w5) else None if any(x is None for x in w5) else False
+        else:
+            wv = ind["with_volume"][i]
         if m5 is None or m10 is None:
             out.append((pos, "NA", "均線資料不足")); continue
         if pos == "FLAT":
