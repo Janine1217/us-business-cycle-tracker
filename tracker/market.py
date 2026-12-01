@@ -90,7 +90,15 @@ def write_bars(key: str, bars: list[Bar]) -> None:
         w = csv.writer(f)
         w.writerow(FIELDS)
         for b in bars:
-            w.writerow([b["date"]] + ["" if b[k] is None else repr(round(b[k], 4)) for k in FIELDS[1:]])
+            w.writerow([b["date"]] + [_fmt(b[k]) for k in FIELDS[1:]])
+
+
+def _fmt(v: float | None) -> str:
+    """固定數字格式（整數不帶 .0、最多 4 位小數），避免每天重寫時因格式不同產生大量差異。"""
+    if v is None:
+        return ""
+    v = round(float(v), 4)
+    return str(int(v)) if v == int(v) else repr(v)
 
 
 def _merge(old: list[Bar], new: list[Bar]) -> list[Bar]:
