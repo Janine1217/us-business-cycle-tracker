@@ -63,6 +63,8 @@ def cmd_build() -> None:
     # 只有雲端每日執行才寫入訊號紀錄（data/signal_log.csv），本機測試不影響紀錄
     res = run_build(record=bool(os.environ.get("GITHUB_ACTIONS")))
     print(f"儀表板已產生：site/index.html（{res['charts']} 張圖，資料 {res['size_kb']} KB）")
+    mi = res.get("market", {})
+    print(f"技術面分頁：{'✓ ' + str(mi.get('symbols')) + ' 個標的' if mi.get('ok') else '✕ ' + str(mi.get('error'))}，資料 {mi.get('size_kb')} KB")
     print(f"目前景氣階段：{res['stage']}")
     for s in res["signals"]:
         print(f"  {s}")

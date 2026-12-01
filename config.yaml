@@ -231,6 +231,7 @@ technical:
     heavy_volume_days: 120   # 天量：近 120 日最大成交量；收盤在 60 日線之上為高檔、之下為低檔
   # 手動指定（第 13 項）：不填就自動找。例：{"0050": {gap_date: "2026-11-24", heavy_volume_dates: ["2026-11-21"]}}
   overrides: {}
+  chart_years: 3            # 技術面分頁 K 線圖放最近幾年（只影響畫面）
   markets:
     tw:
       name: 台股大盤

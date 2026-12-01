@@ -41,13 +41,15 @@ GitHub Actions（每天 UTC 00:00＝台灣 08:00、push 到 main、手動）
 | `tracker/market.py` | 大盤 K 線抓取與儲存（證交所、櫃買中心、Yahoo）；台股缺月補月、每日重抓最後一個月與當月；0050 依 config 的 splits 還原分割 |
 | `tracker/technical.py` | 技術面指標（均線、20 週線、量能、缺口、天量）與規則引擎；每條規則回傳狀態＋數值＋規格原文（可追溯）；`python run.py technical` 列出最新狀態 |
 | `tracker/tech_backtest.py` | 技術面回測（三段期間、20 日報酬 vs 基準、規則 1 策略回撤、規格 2.1 重算）；`python run.py tech-backtest` → `docs/技術面回測.md`、`data/tech_backtest.json`（手動執行） |
+| `tracker/market_page.py` | 技術面分頁資料（K 線近 3 年、均線、規則狀態、美股回測篩選、資料狀態摘要）→ build 寫出 `site/market-data.js`（`window.MARKET`），失敗時寫入錯誤訊息 |
+| `web/market.js` | 技術面分頁前端：打開分頁時才載入 market-data.js；台股／美股切換、總表、K 線（Plotly 蠟燭圖＋均線＋成交量＋缺口線）、規則明細；也在總覽「資料狀態」加 K 線來源 |
 | `data/market/*.csv` | 大盤日 K：date,open,high,low,close,volume（台股指數量＝成交金額億元、0050＝張、美股＝股） |
 | `tracker/todo.py` | 解析 `docs/待調整事項.md` 給「待調整」分頁 |
 | `tracker/notify.py`、`mailer.py` | 提醒信內容、SMTP 寄送、系統異常通知 |
 | `web/index.html`、`app.js`、`style.css` | 靜態前端；Plotly（jsDelivr `plotly.js-dist-min@2.35.2`）畫圖 |
 | `docs/` | 查證報告、回測報告（自動產生）、待調整事項（手動） |
 
-前端：`app.js` 一個 IIFE，讀 `window.DASHBOARD`；分頁是 `nav.tabs` 的 `button[data-tab]` 對應 `section.panel#id`，`showTab()` 切換並記在 localStorage。目前分頁：總覽、指標總表、趨勢圖、回測、待調整。
+前端：`app.js` 一個 IIFE，讀 `window.DASHBOARD`；分頁是 `nav.tabs` 的 `button[data-tab]` 對應 `section.panel#id`，`showTab()` 切換並記在 localStorage。目前分頁：總覽、指標總表、趨勢圖、技術面、回測、待調整。K 線與訊號顏色採台股慣例（紅漲綠跌），訊號一律附文字與符號。
 
 ## 2. 資料來源與更新頻率
 
@@ -118,7 +120,7 @@ FRED 日資料通常落後 1–2 個交易日；週資料本身每週公布一�
 1. ✅ 資料層（2026-11-30）：美股 Yahoo、台股證交所／櫃買回補與每日增量，狀態記在 status.json 的 market（畫面在第 4 步接上「資料狀態」）
 2. ✅ 計算層（2026-12-01）：均線、缺口、量能、可追溯的規則引擎（參數在 config `technical.rules`）
 3. ✅ 美股回測（2026-12-01；`docs/技術面回測.md`；上線規則見決策第 23–26 項，美股各指數顯示清單在 `data/tech_backtest.json` 的 display）
-4. 前端技術面分頁（台股、美股兩區）
+4. ✅ 前端技術面分頁（2026-12-01；台股、美股兩區，美股依回測篩選）
 5. 跨市場與籌碼指標（費半、VIX、匯率、廣度、融資維持率）
 6. GitHub Actions 新增台灣 15:30 排程
 
@@ -148,6 +150,7 @@ FRED 日資料通常落後 1–2 個交易日；週資料本身每週公布一�
 ## 7. 版本紀錄
 
 - 2026-11-29：建立本檔（架構、資料源、慣例、路線圖、擱置清單）
+- 2026-12-01：技術面第 4 步前端分頁完成（tracker/market_page.py、web/market.js、site/market-data.js）
 - 2026-12-01：技術面第 3 步美股回測完成（tracker/tech_backtest.py、docs/技術面回測.md；決策第 23–26 項）
 - 2026-12-01：技術面第 2 步計算層完成（tracker/technical.py、config technical.rules／overrides、run.py technical）
 - 2026-11-30：技術面第 1 步資料層完成（tracker/market.py、data/market、每日排程加 market 步驟）

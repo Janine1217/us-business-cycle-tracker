@@ -24,6 +24,7 @@
     <button role="tab" data-tab="overview" aria-selected="true">總覽</button>
     <button role="tab" data-tab="table" aria-selected="false">指標總表</button>
     <button role="tab" data-tab="charts" aria-selected="false">趨勢圖</button>
+    <button role="tab" data-tab="market" aria-selected="false">技術面</button>
     <button role="tab" data-tab="backtest" aria-selected="false">回測</button>
     <button role="tab" data-tab="todo" aria-selected="false">待調整</button>
   </nav>
@@ -85,16 +86,21 @@
     <div class="stage-legend" id="stage-legend"></div>
     <div id="chart-list"></div>
   </section>
+  <section id="market" class="panel" hidden>
+    <div id="market-root"><p class="muted">載入中…</p></div>
+  </section>
   <section id="backtest" class="panel" hidden></section>
   <section id="todo" class="panel" hidden></section>
 </main>
 
 <footer class="wrap foot">
-  資料來源：FRED（聖路易聯邦準備銀行）、Robert Shiller 美股資料、Yahoo Finance（費半指數，非官方介面）。灰色陰影為 NBER 認定的衰退期間（FRED：<a href="https://fred.stlouisfed.org/series/USREC" target="_blank" rel="noopener">USREC</a>）。
+  資料來源：FRED（聖路易聯邦準備銀行）、Robert Shiller 美股資料、Yahoo Finance（美股指數 K 線與費半，非官方介面）、臺灣證券交易所（加權指數、0050）、證券櫃檯買賣中心（櫃買指數）。灰色陰影為 NBER 認定的衰退期間（FRED：<a href="https://fred.stlouisfed.org/series/USREC" target="_blank" rel="noopener">USREC</a>）。
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script src="data.js"></script>
 <script src="app.js"></script>
+<script id="market-data-src" type="text/plain" data-src="market-data.js"></script>
+<script src="market.js"></script>
 </body>
 </html>

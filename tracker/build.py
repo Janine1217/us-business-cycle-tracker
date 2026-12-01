@@ -65,6 +65,14 @@ def _source_info(sid: str, cfg: dict, status: dict) -> dict:
             "last_obs": st.get("last_obs_date")}
 
 
+def _market_status() -> list:
+    try:
+        from .market_page import market_status_summary
+        return market_status_summary()
+    except Exception:  # noqa: BLE001 — 技術面狀態失敗不能影響景氣儀表板
+        return []
+
+
 def run_build(record: bool = True) -> dict:
     cfg = load_config()
     status = store.load_status()
@@ -183,6 +191,7 @@ def run_build(record: bool = True) -> dict:
         "todo": load_todo(),
         "market_risk": risk_sm,
         "realtime": realtime_load(),
+        "market_status": _market_status(),
     }
     SITE.mkdir(exist_ok=True)
     for f in TEMPLATE.iterdir():
@@ -190,13 +199,16 @@ def run_build(record: bool = True) -> dict:
             shutil.copy2(f, SITE / f.name)
     (SITE / "data.js").write_text("window.DASHBOARD = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n",
                                   encoding="utf-8")
+    # 技術面分頁的資料另外一個檔案：失敗時只影響該分頁（內容改成錯誤訊息）
+    from .market_page import write_market_js
+    market_info = write_market_js(SITE / "market-data.js")
     # 加版本號，避免瀏覽器沿用快取的舊資料（GitHub Pages 預設快取 10 分鐘）
     ver = "".join(ch for ch in str(now) if ch.isdigit())
     page = SITE / "index.html"
     html = page.read_text(encoding="utf-8")
-    for name in ("data.js", "app.js", "style.css"):
+    for name in ("data.js", "app.js", "style.css", "market-data.js", "market.js"):
         html = html.replace(f'"{name}"', f'"{name}?v={ver}"')
     page.write_text(html, encoding="utf-8")
-    return {"charts": len(charts_out), "size_kb": (SITE / "data.js").stat().st_size // 1024,
+    return {"charts": len(charts_out), "size_kb": (SITE / "data.js").stat().st_size // 1024, "market": market_info,
             "stage": st["stage"]["name"], "signals": [f"{s['level_zh']} {s['name']}" for s in st["signals"]],
             "changes": changes}
