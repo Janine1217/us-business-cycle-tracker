@@ -51,14 +51,15 @@ def week_sma(bars: list[Bar], n: int) -> list[float | None]:
     return out
 
 
-def indicators(bars: list[Bar], rp: dict) -> dict[str, list]:
+def indicators(bars: list[Bar], rp: dict, no_volume: bool = False) -> dict[str, list]:
     c = [b["close"] for b in bars]
     v = [b["volume"] for b in bars]
     ind = {f"ma{n}": sma(c, n) for n in rp["ma_days"]}
     ind["wma"] = week_sma(bars, rp["week_ma"])
     ind["vma"] = sma(v, rp["volume_ma"])
     ind["vol_ratio"] = [None if (x is None or m in (None, 0)) else x / m for x, m in zip(v, ind["vma"])]
-    ind["with_volume"] = [None if r is None else r > rp["volume_ratio"] for r in ind["vol_ratio"]]
+    ind["with_volume"] = [True] * len(bars) if no_volume else \
+        [None if r is None else r > rp["volume_ratio"] for r in ind["vol_ratio"]]   # 不看量：帶量條件一律略過
     return ind
 
 
@@ -124,8 +125,9 @@ def _rule(rid, name, level, signal, action, text, values, since=None, note=""):
 
 
 def rule1_states(bars, ind) -> list[tuple[str, str, str]]:
-    """規則 1 一條線：照規格的持倉狀態機（FLAT／LONG）逐日推進。回傳每天 (持倉, 動作, 說明)。
-    規格只有 FLAT、LONG 兩種狀態：減碼一半後仍視為 LONG（何時加回未定義，回測前需討論）。"""
+    """規則 1 一條線：持倉狀態機逐日推進。回傳每天 (持倉, 動作, 說明)。
+    持倉：FLAT 空手、LONG 滿倉、HALF 減碼後半倉。規格只有 FLAT／LONG；
+    減碼後收盤站回 5MA 加回滿倉（docs/技術面規格決策.md 第 18 項）。"""
     pos, out = "FLAT", []
     for i, b in enumerate(bars):
         c, m5, m10, wv = b["close"], ind["ma5"][i], ind["ma10"][i], ind["with_volume"][i]
@@ -144,17 +146,24 @@ def rule1_states(bars, ind) -> list[tuple[str, str, str]]:
                 pos = "FLAT"
                 out.append((pos, "EXIT_ALL", "收盤實質跌破10MA，宣告波段反彈終結，清倉出場"))
             elif c < m5:
-                out.append((pos, "REDUCE_HALF", "跌破5MA極短線轉弱，減碼50%部位鎖定利潤"))
+                if pos == "LONG":
+                    pos = "HALF"
+                    out.append((pos, "REDUCE_HALF", "跌破5MA極短線轉弱，減碼50%部位鎖定利潤"))
+                else:
+                    out.append((pos, "HOLD_HALF", "仍在5MA之下、10MA之上：維持減碼後的半倉"))
+            elif pos == "HALF":
+                pos = "LONG"
+                out.append((pos, "ADD_BACK", "收盤站回5MA：加回滿倉（原規格未定義，依決策紀錄第 18 項）"))
             else:
                 out.append((pos, "HOLD", "站穩10MA之上，波段趨勢續抱"))
     return out
 
 
 ACTION_ZH = {"BUY_ENTRY": "建立波段多單", "WAIT": "觀望", "REDUCE_HALF": "減碼一半", "EXIT_ALL": "清倉出場",
-             "HOLD": "續抱", "HOLD_AND_REBOUND": "反彈續抱（持股 3–5 成）", "FULL_BULLISH": "調高持股、積極做多",
+             "HOLD": "續抱", "HOLD_HALF": "維持半倉", "ADD_BACK": "加回滿倉", "HOLD_AND_REBOUND": "反彈續抱（持股 3–5 成）", "FULL_BULLISH": "調高持股、積極做多",
              "HARD_STOP_LOSS": "強制停損", "NA": "資料不足", "MISSING": "資料缺漏"}
 SIGNAL = {"BUY_ENTRY": "bull", "HOLD": "bull", "FULL_BULLISH": "bull", "HOLD_AND_REBOUND": "bull",
-          "REDUCE_HALF": "weak", "WAIT": "neutral", "EXIT_ALL": "bear", "HARD_STOP_LOSS": "bear",
+          "REDUCE_HALF": "weak", "HOLD_HALF": "weak", "ADD_BACK": "bull", "WAIT": "neutral", "EXIT_ALL": "bear", "HARD_STOP_LOSS": "bear",
           "NA": "na", "MISSING": "missing"}
 
 
@@ -180,17 +189,17 @@ def _cross_events(flags: list[bool | None]) -> list[int]:
     return [i for i in range(1, len(flags)) if flags[i] and flags[i - 1] is False]
 
 
-def evaluate(bars: list[Bar], rp: dict, override: dict | None = None) -> dict:
+def evaluate(bars: list[Bar], rp: dict, override: dict | None = None, no_volume: bool = False) -> dict:
     override = override or {}
     n = len(bars)
     if n < 2:
         return {"date": None, "rules": [], "events": {}, "values": {}}
-    ind = indicators(bars, rp)
+    ind = indicators(bars, rp, no_volume)
     c = [b["close"] for b in bars]
     i = n - 1
     b = bars[i]
     wv = ind["with_volume"][i]
-    vol_txt = "資料缺漏" if wv is None else "是" if wv else "否"
+    vol_txt = "不看量（無成交量資料）" if no_volume else "資料缺漏" if wv is None else "是" if wv else "否"
     k = rp["slope_days"]
 
     def ma(nm, j=i):
@@ -219,7 +228,7 @@ def evaluate(bars: list[Bar], rp: dict, override: dict | None = None) -> dict:
     rules.append(_rule("R1", "規則 1：波段一條線（10MA）", 1, SIGNAL[act], act, txt,
                        {"收盤": _r(c[i]), "5MA": _r(ma("ma5")), "10MA": _r(ma("ma10")),
                         "成交量／20日均量": _r(ind["vol_ratio"][i]), "帶量": vol_txt, "持倉狀態": pos},
-                       since, "規格只有 FLAT／LONG 兩種狀態；減碼一半後何時加回尚未定義"))
+                       since, "持倉 HALF＝減碼後半倉；站回 5MA 加回滿倉為決策紀錄第 18 項補充的定義"))
 
     # 規則 2：缺口防守
     gs = gaps(bars, rp["gap_lookback"])
@@ -230,6 +239,9 @@ def evaluate(bars: list[Bar], rp: dict, override: dict | None = None) -> dict:
     vals2 = {"收盤": _r(c[i]), "5MA": _r(ma("ma5")), "20MA": _r(ma("ma20")), "帶量": vol_txt}
     if g:
         vals2 |= {"缺口日期": g["date"], "缺口下緣": _r(g["lower"]), "缺口上緣": _r(g["upper"])}
+    open_gaps = [gg for gg in gs if i - gg["i"] < rp["gap_lookback"] and (gg["filled_i"] is None or gg["filled_i"] > i)]
+    if open_gaps:
+        vals2["60日內所有未回補缺口（日期／下緣）"] = [[gg["date"], _r(gg["lower"])] for gg in reversed(open_gaps)]
     events["R2_STOP"] = [bars[gg["filled_i"]]["date"] for gg in gs if gg["filled_i"] is not None
                          and gg["filled_i"] - gg["i"] < rp["gap_lookback"]]
     events["GAP"] = [gg["date"] for gg in gs]
@@ -336,8 +348,10 @@ def evaluate(bars: list[Bar], rp: dict, override: dict | None = None) -> dict:
     H = rp["heavy_volume_days"]
     hv_dates = override.get("heavy_volume_dates") or []
     idx = {bb["date"]: j for j, bb in enumerate(bars)}
-    hj = idx.get(hv_dates[0]) if hv_dates else heavy_bar(bars, i, H)
-    if hj is None:
+    hj = None if no_volume else idx.get(hv_dates[0]) if hv_dates else heavy_bar(bars, i, H)
+    if no_volume:
+        rules.append(_rule("HV", "天量 K 棒防守（120 日最大量）", 1, "na", "不適用", "沒有成交量資料，本規則不適用", {}))
+    elif hj is None:
         rules.append(_rule("HV", "天量 K 棒防守（120 日最大量）", 1, "missing", "資料缺漏", "成交量資料缺漏", {}))
     else:
         hb = bars[hj]
@@ -372,6 +386,6 @@ def run_technical(only: list[str] | None = None) -> dict:
                 continue
             bars = read_bars(key)
             out[key] = {"name": sc["name"], "market": m["name"],
-                        **evaluate(bars, T["rules"], (T.get("overrides") or {}).get(key))} if bars else \
+                        **evaluate(bars, T["rules"], (T.get("overrides") or {}).get(key), bool(sc.get("no_volume")))} if bars else \
                        {"name": sc["name"], "market": m["name"], "error": "沒有資料"}
     return out

@@ -244,7 +244,8 @@ technical:
       symbols:
         SPX:  {name: S&P 500, source: yahoo, symbol: "^GSPC", volume: 成交量, volume_unit: 股}
         IXIC: {name: NASDAQ 綜合指數, source: yahoo, symbol: "^IXIC", volume: 成交量, volume_unit: 股}
-        SOX:  {name: 費城半導體指數, source: yahoo, symbol: "^SOX", volume: 成交量, volume_unit: 股}
+        SOX:  {name: 費城半導體指數, source: yahoo, symbol: "^SOX", volume: 成交量, volume_unit: 股,
+               no_volume: true}   # Yahoo 的費半成交量幾乎都是 0：帶量條件一律略過、天量規則不適用（決策第 17 項）
         DJI:  {name: 道瓊工業指數, source: yahoo, symbol: "^DJI", volume: 成交量, volume_unit: 股}
 
 # ── 原始序列（抓取單位）──────────────────────────────────────────
