@@ -37,6 +37,8 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}   # 抓分支最新版本：排隊等候的執行才會包含前一次存回的資料，存檔時不會衝突
 
       - uses: actions/setup-python@v5
         with:
