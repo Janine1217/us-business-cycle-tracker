@@ -8,6 +8,7 @@
   python run.py test-email     寄一封測試提醒信（以目前所有訊號示範）
   python run.py market         抓大盤 K 線（台股證交所／櫃買、美股 Yahoo），更新 data/market/*.csv；
                                加 --backfill 不限查詢次數、回補全部歷史（本機執行一次）；可指定代號，例：python run.py market TAIEX
+  python run.py technical      用 data/market 的 K 線跑技術面規則，列出各標的最新狀態（不寫檔）
   python run.py realtime       即時資料回測（ALFRED 當時數值），輸出 docs/即時回測.md；加 --if-due 只在每月 run_day 執行
 """
 from __future__ import annotations
@@ -90,6 +91,22 @@ def cmd_market() -> None:
         sys.exit(1)
 
 
+def cmd_technical() -> None:
+    from tracker.technical import ACTION_ZH, run_technical
+    for key, r in run_technical([a for a in sys.argv[2:] if not a.startswith("--")] or None).items():
+        if "error" in r:
+            print(f"✗ {key} {r['name']}：{r['error']}")
+            continue
+        print(f"■ {r['market']}｜{r['name']}（{key}）{r['date']} 收盤 {r['close']:,.2f}")
+        for x in r["rules"]:
+            act = ACTION_ZH.get(x["action"], x["action"])
+            vals = "，".join(f"{k} {v}" for k, v in x["values"].items() if v is not None)
+            print(f"  [{x['signal']}] {x['name']}：{act}" + (f"（自 {x['since']}）" if x["since"] else ""))
+            print(f"      數值：{vals}")
+            if x["text"]:
+                print(f"      規格：{x['text']}")
+
+
 def cmd_realtime() -> None:
     from tracker.realtime import run_realtime
     from tracker.settings import now_local
@@ -105,7 +122,7 @@ def cmd_realtime() -> None:
 
 
 if __name__ == "__main__":
-    commands = {"market": cmd_market, "realtime": cmd_realtime,"verify": cmd_verify, "fetch": cmd_fetch, "build": cmd_build, "notify": lambda: cmd_notify(dry_run="--dry-run" in sys.argv),
+    commands = {"technical": cmd_technical, "market": cmd_market, "realtime": cmd_realtime,"verify": cmd_verify, "fetch": cmd_fetch, "build": cmd_build, "notify": lambda: cmd_notify(dry_run="--dry-run" in sys.argv),
                 "preview-email": lambda: cmd_notify(dry_run=True, test=True),
                 "test-email": lambda: cmd_notify(test=True)}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:

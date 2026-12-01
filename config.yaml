@@ -217,6 +217,20 @@ technical:
   request_interval_sec: 3.5        # 證交所、櫃買中心每次查詢間隔（查太快會被封 IP）
   daily_max_requests: 40           # 每日排程每個來源最多查幾個月份（避免資料遺失時在雲端跑很久；回補請在本機加 --backfill）
   yahoo_overlap_days: 10           # Yahoo 每日只抓最近幾天，和舊資料重疊部分以新資料為準
+  # 規則參數（定義見 docs/技術面規格決策.md；改數值前先討論）
+  rules:
+    ma_days: [5, 10, 20, 60, 120, 240]   # 日均線；另有 20 週均線
+    week_ma: 20
+    volume_ma: 20            # 「帶量」：成交量 > 20 日均量（含當日）× volume_ratio
+    volume_ratio: 1.2
+    slope_days: 20           # 「下彎／翻揚」：均線比 20 個交易日前低／高
+    long_black_pct: 1.5      # 「長黑」：收盤 < 開盤且當日跌幅 ≥ 1.5%
+    gap_lookback: 60         # 多方缺口：只看 60 個交易日內最近一個未回補的缺口
+    swing_days: 120          # 假破底／假突破：前 120 日最低（高）點
+    false_break_days: 5      #   跌破（突破）後 5 個交易日內收回才算
+    heavy_volume_days: 120   # 天量：近 120 日最大成交量；收盤在 60 日線之上為高檔、之下為低檔
+  # 手動指定（第 13 項）：不填就自動找。例：{"0050": {gap_date: "2026-11-24", heavy_volume_dates: ["2026-11-21"]}}
+  overrides: {}
   markets:
     tw:
       name: 台股大盤
