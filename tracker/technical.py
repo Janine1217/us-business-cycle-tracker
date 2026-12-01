@@ -197,7 +197,8 @@ def _cross_events(flags: list[bool | None]) -> list[int]:
     return [i for i in range(1, len(flags)) if flags[i] and flags[i - 1] is False]
 
 
-def evaluate(bars: list[Bar], rp: dict, override: dict | None = None, no_volume: bool = False) -> dict:
+def evaluate(bars: list[Bar], rp: dict, override: dict | None = None, no_volume: bool = False,
+             r1_entry: str = "same_day") -> dict:
     override = override or {}
     n = len(bars)
     if n < 2:
@@ -228,7 +229,7 @@ def evaluate(bars: list[Bar], rp: dict, override: dict | None = None, no_volume:
     rules, events = [], {}
 
     # 規則 1：一條線
-    r1 = rule1_states(bars, ind)
+    r1 = rule1_states(bars, ind, r1_entry)
     pos, act, txt = r1[i]
     events["R1_BUY"] = [bars[j]["date"] for j in range(n) if r1[j][1] == "BUY_ENTRY"]
     events["R1_EXIT"] = [bars[j]["date"] for j in range(n) if r1[j][1] == "EXIT_ALL"]
@@ -236,7 +237,8 @@ def evaluate(bars: list[Bar], rp: dict, override: dict | None = None, no_volume:
     rules.append(_rule("R1", "規則 1：波段一條線（10MA）", 1, SIGNAL[act], act, txt,
                        {"收盤": _r(c[i]), "5MA": _r(ma("ma5")), "10MA": _r(ma("ma10")),
                         "成交量／20日均量": _r(ind["vol_ratio"][i]), "帶量": vol_txt, "持倉狀態": pos},
-                       since, "持倉 HALF＝減碼後半倉；站回 5MA 加回滿倉為決策紀錄第 18 項補充的定義"))
+                       since, "持倉 HALF＝減碼後半倉；站回 5MA 加回滿倉為決策紀錄第 18 項補充的定義"
+                       + ("；本市場進場不看量（決策第 25 項）" if r1_entry == "none" else "")))
 
     # 規則 2：缺口防守
     gs = gaps(bars, rp["gap_lookback"])
@@ -394,6 +396,7 @@ def run_technical(only: list[str] | None = None) -> dict:
                 continue
             bars = read_bars(key)
             out[key] = {"name": sc["name"], "market": m["name"],
-                        **evaluate(bars, T["rules"], (T.get("overrides") or {}).get(key), bool(sc.get("no_volume")))} if bars else \
+                        **evaluate(bars, T["rules"], (T.get("overrides") or {}).get(key), bool(sc.get("no_volume")),
+                                  m.get("r1_entry", "same_day"))} if bars else \
                        {"name": sc["name"], "market": m["name"], "error": "沒有資料"}
     return out

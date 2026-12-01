@@ -234,6 +234,7 @@ technical:
   markets:
     tw:
       name: 台股大盤
+      r1_entry: same_day  # 規則 1 進場照規格：站上 10MA 當天帶量
       symbols:
         TAIEX: {name: 加權指數, source: twse_index, start: "1999-01", volume: 成交金額, volume_unit: 億元}
         TPEX:  {name: 櫃買指數, source: tpex_index, start: "2000-01", volume: 成交金額, volume_unit: 億元}
@@ -241,6 +242,8 @@ technical:
                  splits: [["2025-06-18", 4]]}   # 股票分割：此日以前的價格除以比例、成交量乘以比例（1 拆 4）
     us:
       name: 美股大盤
+      r1_entry: none      # 規則 1 進場不看量（美股回測：當天帶量 0/4 有效；決策第 25 項）
+      backtest_filter: true   # 只顯示該指數回測有效的訊號（data/tech_backtest.json 的 display；決策第 23 項）
       symbols:
         SPX:  {name: S&P 500, source: yahoo, symbol: "^GSPC", volume: 成交量, volume_unit: 股}
         IXIC: {name: NASDAQ 綜合指數, source: yahoo, symbol: "^IXIC", volume: 成交量, volume_unit: 股}
