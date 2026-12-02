@@ -291,8 +291,12 @@ def run_market(only: list[str] | None = None, backfill: bool = False) -> dict:
                                 "last_date": r["margin"]["last_date"], "last_close": 0, "added": 0,
                                 "requests": r["requests"], "note": r["note"]}
         except Exception as e:  # noqa: BLE001
-            for s_ in (s_m, s_b):
+            from .tw_chips import read_breadth, read_margin
+            for s_, rows in ((s_m, [x for x in read_margin() if x.get("ratio")]), (s_b, read_breadth())):
                 s_.update(failed=True, last_error=str(e)[:300])
+                if rows and not s_.get("last_obs_date"):   # 檔案裡已有的資料，畫面才能顯示「資料停在」哪天
+                    d = sorted(x["date"] for x in rows)
+                    s_.update(first_obs_date=d[0], last_obs_date=d[-1], count=len(d))
             results["CHIPS"] = {"error": str(e)[:300]}
         status = store.load_status()
         status.setdefault("market", {}).update(MARGIN=s_m, BREADTH=s_b)

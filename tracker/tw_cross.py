@@ -131,6 +131,8 @@ def breadth_rule(c: dict):
             return None
         return twc[j] > twc[j - 1] and tpc[d] < tpc[dp] and B[d]["down"] > B[d]["up"]
     i = len(days) - 1
+    while i > 1 and days[i] not in B:   # 漲跌家數晚間才公布：用加權與漲跌家數都有資料的最近一天
+        i -= 1
     f = flag(i)
     recent = [days[j] for j in range(max(1, i - c["breadth_days"] + 1), i + 1) if flag(j)]
     d = days[i]
