@@ -258,3 +258,4 @@ main { padding-top: 16px; padding-bottom: 24px; }
 .rule-vals td { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .fail { color: var(--critical); }
 @media (max-width: 600px) { #mk-detail .seg-multi { flex-wrap: wrap; } #mk-detail .seg button { padding: 5px 8px; } }
+.x-plot { height: 260px; }

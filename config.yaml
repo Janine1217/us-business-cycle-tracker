@@ -232,6 +232,27 @@ technical:
   # 手動指定（第 13 項）：不填就自動找。例：{"0050": {gap_date: "2026-11-24", heavy_volume_dates: ["2026-11-21"]}}
   overrides: {}
   chart_years: 3            # 技術面分頁 K 線圖放最近幾年（只影響畫面）
+  # 跨市場與籌碼（台股區第 5 步；定義見 docs/技術面規格決策.md 第 15 項、融資維持率、市場廣度）
+  aux:
+    name: 跨市場與籌碼
+    symbols:
+      USDTWD: {name: 美元兌新台幣, source: yahoo, symbol: "TWD=X", volume: 成交量, volume_unit: 無, no_volume: true}
+  fx_backup: DEXTAUS        # Yahoo 匯率抓不到或超過 7 天沒更新時，改用 FRED 新台幣匯率（每週更新，落後約一週）
+  chips:
+    margin_years: 3         # 融資維持率回補幾年
+    breadth_years: 1        # 上市漲跌家數回補幾年
+    daily_max_days: 5       # 每日排程最多補幾個交易日（完整回補請在本機加 --backfill）
+  cross:
+    sox_ma: 10              # 費半止跌：收盤站上 10 日線
+    vix_high: 30            # VIX 高檔反轉：近 20 個交易日曾 ≥ 30，且比該高點回落 ≥ 20%
+    vix_days: 20
+    vix_drop_pct: 20
+    fx_ma: 20               # 新台幣由貶轉升：USD/TWD 收盤跌破 20 日線
+    fx_breakout_days: 60    # 突破盤整區間（台幣急貶）：USD/TWD 創 60 日新高
+    margin_low: 150         # 融資維持率門檻（市場慣例，未查證；以 3 年資料檢查後再討論）
+    margin_very_low: 140
+    margin_high: 170
+    breadth_days: 20        # 重大輕小：列出近 20 個交易日出現幾次
   markets:
     tw:
       name: 台股大盤
@@ -322,6 +343,7 @@ series:
   SOX:           {source: yahoo, symbol: "^SOX", name: 費城半導體指數（Yahoo Finance，非官方介面）, freq: D, unit: 指數, kind: level}
   # #27–#29
   VIXCLS:       {source: fred, name: VIX 恐慌指數, freq: D, unit: 指數, kind: index}
+  DEXTAUS:      {source: fred, name: 新台幣兌美元（技術面備援）, freq: D, unit: 新台幣/美元, kind: level}
   BAA10Y:       {source: fred, name: Baa 公司債與 10 年期公債利差, freq: D, unit: 百分點, kind: rate}
   BAMLH0A0HYM2: {source: fred, name: ICE BofA 高收益債利差（近 3 年）, freq: D, unit: 百分點, kind: rate}
   NFCIRISK:     {source: fred, name: 芝加哥聯準銀行金融情勢指數－風險分項, freq: W, unit: 指數, kind: index}

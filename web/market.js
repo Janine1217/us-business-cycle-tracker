@@ -47,7 +47,7 @@
 
   // 分頁切換：打開「技術面」時才載入資料與畫圖
   document.querySelectorAll('.tabs button[data-tab="market"]').forEach((b) => b.addEventListener("click", () => setTimeout(onShow, 0)));
-  function onShow() { if (!panel.hidden) { load(); if (M) drawChart(); } }
+  function onShow() { if (!panel.hidden) { load(); if (M) { drawChart(); drawCross(); } } }
   onShow();
 
   function sigBadge(sig) {
@@ -93,9 +93,50 @@
           `<td class="num">${num(s.close)}</td><td class="num ${dir}">${s.chg >= 0 ? "+" : ""}${num(s.chg)}（${s.chg_pct >= 0 ? "+" : ""}${num(s.chg_pct)}%）</td>${cells}</tr>`;
       }).join("") + `</tbody></table></div>`;
     root.innerHTML = head + `<div class="card">${intro}${table}<p class="small muted">點標的名稱看 K 線與每條規則的數值。紅色為上漲／偏多、綠色為下跌／偏空（台股慣例）。</p></div>` +
+      (mk.key === "tw" ? crossHtml(mk) : "") +
       `<div id="mk-detail"></div>` + (mk.key === "us" ? monday() : "") +
       `<p class="disclaimer-inline">技術面判讀整理自台股分析師影片的規則，屬分析參考；僅供參考，非投資建議。</p>`;
     renderDetail();
+    drawCross();
+  }
+
+  // ── 台股：跨市場與籌碼 ─────────────────────────────
+  function crossHtml(mk) {
+    const X = mk.cross;
+    if (!X) return "";
+    if (X.error) return `<div class="card"><h2>跨市場與籌碼指標</h2><p class="fail">資料缺漏：${esc(X.error)}</p></div>`;
+    const cs = mk.cross_status || {};
+    const stLine = [["USDTWD", "新台幣匯率（Yahoo，非官方介面）"], ["MARGIN", "融資維持率（證交所、櫃買中心）"], ["BREADTH", "上市漲跌家數（證交所）"]]
+      .map(([k, n]) => { const s = cs[k] || {}; return `${esc(n)}：${s.failed ? `<span class="fail">✕ 更新失敗，資料停在 ${esc(s.last_obs_date || "—")}</span>` : `最後成功更新 ${esc(s.last_success || "—")}`}${s.note ? `（${esc(s.note)}）` : ""}`; }).join("<br>");
+    const ch = X.charts || {};
+    const tabs = [["margin", "融資維持率"], ["fx", "美元兌新台幣"]].filter(([k]) => ch[k]);
+    return `<div class="card"><h2>跨市場與籌碼指標</h2>
+      <p class="small muted">規格 1.3 跨市場連動與大盤籌碼指標。費半、VIX 為美國資料（費半：Yahoo，非官方介面；VIX：FRED VIXCLS）。</p>
+      ${X.rules.map(ruleHtml).join("")}
+      ${tabs.length ? `<div class="chart-controls"><div class="seg" data-role="xchart">${tabs.map(([k, n], i) => `<button aria-pressed="${k === (st.xchart || tabs[0][0])}" data-k="${k}">${n}</button>`).join("")}</div></div>
+      <div class="plot x-plot" id="x-plot"></div>` : ""}
+      <div class="chart-src">${stLine}</div>
+      <p class="disclaimer-inline">僅供參考，非投資建議。</p></div>`;
+  }
+
+  function drawCross() {
+    const el = $("#x-plot");
+    const mk = M && M.markets.find((m) => m.key === st.market);
+    if (!el || !window.Plotly || panel.hidden || !mk || !mk.cross || !mk.cross.charts) return;
+    const ch = mk.cross.charts;
+    const k = st.xchart && ch[st.xchart] ? st.xchart : (ch.margin ? "margin" : "fx");
+    const c = ch[k];
+    const axis = { gridcolor: css("--grid"), linecolor: css("--axis"), zerolinecolor: css("--axis"), tickfont: { color: css("--muted"), size: 11 } };
+    const shapes = (c.lines || []).map((y) => ({ type: "line", xref: "paper", x0: 0, x1: 1, yref: "y", y0: y, y1: y, line: { color: css("--axis"), width: 1, dash: "dash" } }));
+    const annotations = (c.lines || []).map((y) => ({ xref: "paper", x: 0, yref: "y", y, text: y + "%", showarrow: false, xanchor: "left", yanchor: "bottom", font: { size: 11, color: css("--muted") } }));
+    Plotly.react(el, [{ type: "scatter", mode: "lines", x: c.x, y: c.y, name: c.name, line: { color: css("--s1"), width: 2 },
+      hovertemplate: `%{y:,.2f}<extra>${esc(c.name)}</extra>` }], {
+      paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+      font: { family: getComputedStyle(document.body).fontFamily, color: css("--ink-2"), size: 12 },
+      margin: { l: 52, r: 12, t: 8, b: 28 }, hovermode: "x unified", showlegend: false,
+      hoverlabel: { bgcolor: css("--surface"), bordercolor: css("--border"), font: { color: css("--ink") } },
+      xaxis: { ...axis, type: "date", showgrid: false }, yaxis: { ...axis, title: { text: c.name, font: { size: 11 } } }, shapes, annotations,
+    }, { responsive: true, displayModeBar: false, locale: "zh-TW" });
   }
 
   function curSym(mk) {
@@ -222,6 +263,7 @@
     const b = e.target.closest("button"); if (!b) return;
     const role = b.parentElement.dataset.role;
     if (role === "market") { st.market = b.dataset.k; store.set("mkMarket", st.market); render(); drawChart(); return; }
+    if (role === "xchart") { st.xchart = b.dataset.k; b.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); drawCross(); return; }
     if (role === "range") { st.range = +b.dataset.m; b.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); drawChart(); return; }
     if (role === "ma") {
       const n = b.dataset.n, def = MAS.find((m) => m[0] === n)[2];
@@ -237,5 +279,5 @@
     }
   });
 
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (M) drawChart(); });
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (M) { drawChart(); drawCross(); } });
 })();

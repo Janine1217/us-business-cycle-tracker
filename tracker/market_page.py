@@ -13,7 +13,7 @@ from .market import read_bars
 from .settings import load_config, stamp
 from .tech_backtest import OUT_JSON as BT_JSON, SIGNALS, monday_stat
 
-SOURCE_LABEL = {"twse_index": ("臺灣證券交易所", False), "twse_stock": ("臺灣證券交易所", False),
+SOURCE_LABEL = {"twse_tpex": ("臺灣證券交易所、證券櫃檯買賣中心", False), "twse_index": ("臺灣證券交易所", False), "twse_stock": ("臺灣證券交易所", False),
                 "tpex_index": ("證券櫃檯買賣中心", False), "yahoo": ("Yahoo Finance", True)}
 RULE_SIGNALS = {}   # 規則 → 底下的回測訊號（不含規則 1 進場的比較版本）
 for _k, _t, _s, _r in SIGNALS:
@@ -111,7 +111,16 @@ def build_market_payload() -> dict:
             gap = next((r for r in ev["rules"] if r["id"] == "R2"), None)
             item["gaps"] = (gap or {}).get("values", {}).get("60日內所有未回補缺口（日期／下緣）") or []
             syms.append(item)
-        markets.append({"key": mk, "name": m["name"], "filter": bool(m.get("backtest_filter")), "symbols": syms})
+        entry = {"key": mk, "name": m["name"], "filter": bool(m.get("backtest_filter")), "symbols": syms}
+        if mk == "tw" and Tc.get("cross"):
+            try:
+                from .tw_cross import cross_payload
+                entry["cross"] = cross_payload(cfg)
+            except Exception as e:  # noqa: BLE001 — 跨市場指標失敗只影響該區塊
+                entry["cross"] = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
+            entry["cross_status"] = {k: {x: status.get(k, {}).get(x) for x in ("last_success", "failed", "last_error", "last_obs_date", "note")}
+                                     for k in ("USDTWD", "MARGIN", "BREADTH")}
+        markets.append(entry)
     spx = read_bars("SPX")
     mon = monday_stat(spx) if spx else None
     if mon:
@@ -125,7 +134,9 @@ def market_status_summary() -> list[dict]:
     cfg = load_config()
     st = store.load_status().get("market", {})
     out = []
-    for mk, m in cfg["technical"]["markets"].items():
+    groups = list(cfg["technical"]["markets"].items()) + ([("aux", cfg["technical"]["aux"])] if cfg["technical"].get("aux") else [])
+    extra = [("MARGIN", {"name": "融資維持率", "source": "twse_tpex"}), ("BREADTH", {"name": "上市漲跌家數", "source": "twse_index"})]         if cfg["technical"].get("chips") else []
+    for mk, m in groups + [("chips", {"symbols": dict(extra)})]:
         for key, sc in m["symbols"].items():
             org, unofficial = SOURCE_LABEL.get(sc["source"], (sc["source"], False))
             s = st.get(key, {})

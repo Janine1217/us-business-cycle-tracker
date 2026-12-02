@@ -160,7 +160,9 @@ def yahoo_bars(symbol: str, since: str | None) -> list[Bar]:
         raise MarketError(f"Yahoo 回傳格式不符：{e}") from e
     out = []
     for i, t in enumerate(ts):
-        d = datetime.fromtimestamp(t + off, timezone.utc).strftime("%Y-%m-%d")
+        # +12 小時：時間戳是當地開盤或午夜，但 gmtoffset 只反映「現在」的時差；
+        # 匯率（倫敦）在英國夏令時間的午夜會被算成前一天 23:00，位移後取日期才正確
+        d = datetime.fromtimestamp(t + off + 12 * 3600, timezone.utc).strftime("%Y-%m-%d")
         out.append({"date": d, "open": q["open"][i], "high": q["high"][i], "low": q["low"][i], "close": q["close"][i],
                     "volume": q["volume"][i] or None})
     return out
@@ -251,7 +253,10 @@ def run_market(only: list[str] | None = None, backfill: bool = False) -> dict:
     today = now_local(cfg).date()
     prev = store.load_status().get("market", {})
     results = {}
-    for mk, m in cfg["technical"]["markets"].items():
+    groups = list(cfg["technical"]["markets"].items())
+    if cfg["technical"].get("aux"):
+        groups.append(("aux", cfg["technical"]["aux"]))
+    for mk, m in groups:
         for key, sc in m["symbols"].items():
             if only and key not in only:
                 continue
@@ -270,4 +275,26 @@ def run_market(only: list[str] | None = None, backfill: bool = False) -> dict:
             status = store.load_status()
             status.setdefault("market", {})[key] = s
             store.save_status(status)
+    # 融資維持率、上市漲跌家數（要在加權指數更新之後）
+    if cfg["technical"].get("chips") and (not only or "CHIPS" in only):
+        from .tw_chips import update_chips
+        s_m = dict(prev.get("MARGIN", {})) | {"name": "融資維持率（自行估算）", "market": "跨市場與籌碼",
+                                               "source": "twse_tpex", "last_attempt": now, "unofficial": False}
+        s_b = dict(prev.get("BREADTH", {})) | {"name": "上市漲跌家數", "market": "跨市場與籌碼",
+                                               "source": "twse", "last_attempt": now, "unofficial": False}
+        try:
+            r = update_chips(cfg, backfill)
+            for s_, k in ((s_m, "margin"), (s_b, "breadth")):
+                s_.update(last_success=now, failed=False, last_error=None, last_obs_date=r[k]["last_date"],
+                          first_obs_date=r[k]["first_date"], count=r[k]["count"], note=r["note"] or None)
+            results["CHIPS"] = {"count": r["margin"]["count"], "first_date": r["margin"]["first_date"],
+                                "last_date": r["margin"]["last_date"], "last_close": 0, "added": 0,
+                                "requests": r["requests"], "note": r["note"]}
+        except Exception as e:  # noqa: BLE001
+            for s_ in (s_m, s_b):
+                s_.update(failed=True, last_error=str(e)[:300])
+            results["CHIPS"] = {"error": str(e)[:300]}
+        status = store.load_status()
+        status.setdefault("market", {}).update(MARGIN=s_m, BREADTH=s_b)
+        store.save_status(status)
     return results
