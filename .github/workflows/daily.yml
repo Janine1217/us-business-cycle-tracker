@@ -17,6 +17,10 @@ on:
         description: "重跑即時資料回測（ALFRED，約 10 分鐘；平常每月 1 日自動執行）"
         type: boolean
         default: false
+      tw_only:
+        description: "只跑台股 15:30 流程（測試用：只更新台股、匯率與籌碼，不寄景氣提醒信）"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ["web/**", "tracker/**", "config.yaml", "run.py", ".github/workflows/daily.yml", "docs/待調整事項.md"]
@@ -35,7 +39,7 @@ jobs:
   update:
     runs-on: ubuntu-latest
     env:
-      TW_ONLY: ${{ github.event.schedule == '30 7 * * 1-5' }}   # 15:30 台股排程：只跑台股相關步驟
+      TW_ONLY: ${{ github.event.schedule == '30 7 * * 1-5' || inputs.tw_only == true }}   # 15:30 台股排程（或手動勾選）：只跑台股相關步驟
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
