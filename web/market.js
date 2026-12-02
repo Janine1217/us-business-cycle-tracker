@@ -111,7 +111,7 @@
     const ch = X.charts || {};
     const tabs = [["margin", "融資維持率"], ["fx", "美元兌新台幣"]].filter(([k]) => ch[k]);
     return `<div class="card"><h2>跨市場與籌碼指標</h2>
-      <p class="small muted">規格 1.3 跨市場連動與大盤籌碼指標。費半、VIX 為美國資料（費半：Yahoo，非官方介面；VIX：FRED VIXCLS）。</p>
+      <p class="small muted">規格 1.3 跨市場連動與大盤籌碼指標。費半、NASDAQ、VIX 為美國資料（費半、NASDAQ：Yahoo，非官方介面；VIX：FRED VIXCLS）。</p>
       ${X.rules.map(ruleHtml).join("")}
       ${tabs.length ? `<div class="chart-controls"><div class="seg" data-role="xchart">${tabs.map(([k, n], i) => `<button aria-pressed="${k === (st.xchart || tabs[0][0])}" data-k="${k}">${n}</button>`).join("")}</div></div>
       <div class="plot x-plot" id="x-plot"></div>` : ""}
