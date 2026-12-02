@@ -13,6 +13,7 @@ import csv
 import time
 from datetime import date
 
+from .settings import now_local
 from .market import MARKET_DIR, TPEX, TWSE, MarketError, _fmt, _json, _num, read_bars
 
 MARGIN_FIELDS = ["date", "twse_value", "twse_amount", "tpex_value", "tpex_amount", "twse_ratio", "tpex_ratio", "ratio"]
@@ -118,8 +119,10 @@ def update_chips(cfg: dict, backfill: bool = False) -> dict:
     if not backfill and len(need) > ch["daily_max_days"]:
         note = f"缺 {len(need)} 個交易日，本次只補最近 {ch['daily_max_days']} 天；完整回補請在本機執行 python run.py market --backfill"
         need = need[-ch["daily_max_days"]:]
-    errors = []
+    errors, pending = [], []
+    today = now_local(cfg).date().isoformat()   # 融資資料晚上才公布：當天查不到不算失敗，下次執行補抓
     for i, d in enumerate(need):
+        errs = pending if d == today else errors
         if i:
             time.sleep(1.8)
         row = dict(M.get(d, {"date": d}))
@@ -130,14 +133,14 @@ def update_chips(cfg: dict, backfill: bool = False) -> dict:
             if d >= b_from:
                 B[d] = {"date": d, **tw["breadth"]}
         except Exception as e:  # noqa: BLE001
-            errors.append(f"{d} 上市：{str(e)[:120]}")
+            errs.append(f"{d} 上市：{str(e)[:120]}")
         time.sleep(1.8)
         try:
             tp = tpex_day(d)
             row |= {"tpex_value": round(tp["value"], 2), "tpex_amount": round(tp["amount"], 2),
                     "tpex_ratio": round(tp["value"] / tp["amount"] * 100, 2)}
         except Exception as e:  # noqa: BLE001
-            errors.append(f"{d} 上櫃：{str(e)[:120]}")
+            errs.append(f"{d} 上櫃：{str(e)[:120]}")
         tv, ta, pv, pa = (_num(row.get(k)) for k in ("twse_value", "twse_amount", "tpex_value", "tpex_amount"))
         if tv and ta and pv and pa:
             row["ratio"] = round((tv + pv) / (ta + pa) * 100, 2)
@@ -148,9 +151,11 @@ def update_chips(cfg: dict, backfill: bool = False) -> dict:
             print(f"  籌碼資料已存到 {d}（{i + 1}/{len(need)}）", flush=True)
     _write("MARGIN", M, MARGIN_FIELDS)
     _write("BREADTH", B, BREADTH_FIELDS)
-    if need and len(errors) >= 2 * len(need):
+    past = [d for d in need if d != today]
+    if past and len(errors) >= 2 * len(past):
         raise MarketError("全部查詢失敗：" + errors[-1])
     mk = [d for d in sorted(M) if M[d].get("ratio")]
     return {"margin": {"count": len(mk), "first_date": mk[0] if mk else None, "last_date": mk[-1] if mk else None},
             "breadth": {"count": len(B), "first_date": min(B) if B else None, "last_date": max(B) if B else None},
-            "requests": len(need) * 4, "note": "；".join(x for x in [note, f"{len(errors)} 筆失敗（下次重試）：{errors[0]}" if errors else ""] if x)}
+            "requests": len(need) * 4, "note": "；".join(x for x in [note, f"{len(errors)} 筆失敗（下次重試）：{errors[0]}" if errors else "",
+                                          f"{today} 資料尚未公布（通常晚間公布），下次執行補抓" if pending else ""] if x)}
