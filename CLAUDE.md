@@ -20,7 +20,7 @@ GitHub Actions（每天 UTC 00:00＝台灣 08:00、push 到 main、手動）
   python run.py realtime --if-due（每月 1 日，ALFRED）→ data/realtime_backtest.json、docs/即時回測.md
   python run.py build      → site/（複製 web/* ＋產生 site/data.js）、docs/回測報告.md、docs/股市風險回測.md
   python run.py notify     → 有轉折變化才寄信（SMTP，Secrets）
-平日 UTC 07:30＝台灣 15:30（env TW_ONLY）：只跑 market TAIEX TPEX 0050 USDTWD CHIPS → build → 部署；
+平日 UTC 08:00＝台灣 16:00（env TW_ONLY）：只跑 market TAIEX TPEX 0050 USDTWD CHIPS → build → 部署；
   不跑 fetch、realtime、notify（不寄景氣提醒信）；當天融資與漲跌家數晚間才公布，先顯示前一天並加註記
   git commit data docs（"資料更新 YYYY-MM-DD"）→ 部署 site/ 到 GitHub Pages
   任一步驟失敗且連續達門檻 → python -m tracker.mailer crash
@@ -126,7 +126,7 @@ FRED 日資料通常落後 1–2 個交易日；週資料本身每週公布一�
 3. ✅ 美股回測（2026-12-01；`docs/技術面回測.md`；上線規則見決策第 23–26 項，美股各指數顯示清單在 `data/tech_backtest.json` 的 display）
 4. ✅ 前端技術面分頁（2026-12-01；台股、美股兩區，美股依回測篩選）
 5. ✅ 跨市場與籌碼指標（2026-12-02；台股區「跨市場與籌碼指標」卡片；融資回補 2023-12 起、漲跌家數 2025-12 起；定義見決策第 27–31 項）
-6. ✅ GitHub Actions 新增台灣 15:30 排程（2026-12-02；平日，只更新台股、匯率與籌碼）
+6. ✅ GitHub Actions 新增台灣 15:30 排程（2026-12-02；平日，只更新台股、匯率與籌碼）；2026-12-04 延到 16:00
 
 規格檔是使用者的初步想法：資料源不可行、邏輯矛盾或有更好做法時，提出來討論，不可自行改掉或略過。
 
@@ -154,6 +154,7 @@ FRED 日資料通常落後 1–2 個交易日；週資料本身每週公布一�
 ## 7. 版本紀錄
 
 - 2026-11-29：建立本檔（架構、資料源、慣例、路線圖、擱置清單）
+- 2026-12-04：台股排程從 15:30 延到 16:00（GitHub 提早到 14:47 執行，加權、櫃買當天成交金額尚未公布）
 - 2026-12-02：技術面第 6 步台灣 15:30 排程（daily.yml 第二個 cron、TW_ONLY）；籌碼當天未公布不算失敗、市場廣度用最近有資料的一天
 - 2026-12-02：技術面第 5 步跨市場與籌碼指標（tracker/tw_chips.py、tw_cross.py；Yahoo 日期改為先位移 12 小時再取日，修正匯率在英國夏令時間差一天）
 - 2026-12-01：技術面第 4 步前端分頁完成（tracker/market_page.py、web/market.js、site/market-data.js）
